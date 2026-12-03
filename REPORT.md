@@ -1,33 +1,9 @@
-# 跳棋引擎验证报告
+# Checkers
 
-main.py **3312 字节**，仅标准库；MIT。搜索版本 d785b97。全部引擎代码包含在 main.py 的 zlib/base85 payload 内，不读取其他仓库文件。
+v3 baseline: 1324.57 Elo (2dbab52).
+Revision: 1333.00 Elo; trials 1341/1404/1339/1307/1297/1333/1310. 7/7 replay SHA match; no timeouts.
 
-最终 practice（每轮24局；时间单位秒）：
+Bitboards, iterative negamax/alpha-beta, bounded TT. Nodes 55k/33k/8k (>10/7-10/<=6 pieces); man/king 100/132.
 
-|trial|Elo|胜/平/负|live墙钟|replay墙钟|live思考|
-|---:|---:|---:|---:|---:|---:|
-|0|1296|5/15/4|300.9|295.6|283.4|
-|1|1349|5/12/7|265.2|281.0|232.8|
-|2|1364|5/14/5|307.7|308.5|266.4|
-|3|1340|3/13/8|306.6|316.2|269.5|
-|4|1313|3/19/2|277.0|269.5|258.5|
-|5|1286|4/15/5|272.9|276.9|253.7|
-|6|1324|5/15/4|272.6|271.1|248.6|
-
-均分 **1324.57 Elo**；共 30/103/35，168局。七轮全部 valid；每轮 live/replay 的完整 state SHA 相同，回放全部通过，模型调用为0，无超时、退出或非法着法导致的负局。live/replay 合计 4021.5 秒（67.0分钟）；live思考最大 283.448/360秒，余量 76.552秒；live最慢一步 0.489/10秒。
-
-对比：高于 depth-8 的1235约 89.6 Elo，高于 nodes-32k 的1285约 39.6。七轮均超过1285；轮间均分的近似95% t区间为 [1298, 1351]，不含梯子校准误差。按给定梯子参照，已达到明显强于参考层级的目标；没有与指定 depth-7（王300估值）做单独对赛，不能把这一推断称为直接胜率验证。仍低于 nodes-125k 的1385参照。
-
-设计：保留并加强原有 negamax 迭代加深、alpha-beta、带上下界的置换表，按TT着、吃子长度、升王、杀手、历史分及上轮根分排序。位棋盘生成所有强制完整连跳，升王结束该步；叶节点继续全部强制吃子，无 stand-pat；单合法着直接走。新深度中已完整搜完的根着优于旧最佳时，即使本轮预算耗尽也保留结果。
-
-固定预算按总子数：>10为55k，7–10为33k，≤6为8k；不用时钟或随机决定工作量。TT在局内保留，上限200k条，超过160k在下次搜索前清空，每局开始清空。移除递归闭包环，关闭自动GC并在局间回收。评估兵100、王132，加推进、中心、底线守卫、兵活动空间/保护及稀疏局面放大。
-
-修复 env：手动以 trial-0/input/env 为数据目录启动，明确报 `listen EPERM 127.0.0.1`，是本沙箱禁止TCP监听。process启动器另有 stdin 提前EOF即SIGTERM的问题。仓库外适配器以原JSON路由通过文件IPC传输，处理stdin生命周期及服务器关闭接口；git同步stdin另用EOF适配。没有修改kit、对手或评分器。交付main.py仍使用标准HTTP，无适配器依赖。
-
-复跑：`/data/home/makefun/checkers-local-tools/run-grade.sh --instances 7 --save /tmp/checkers-repeat --json`。评分原件在 `../checkers-results/final2/summary.json`；适配器、测试及旧版结果都在仓库外。
-
-过程：第一轮七trial均分1294.71（40/87/41），最终提高 29.86。其余 trial-0 探索值（均已回放）：baseline 1238、order 1231、eval 1306、extension 1287、pvs 1249、phase 1300、bitboard-base 1313、bitboard-deep 1307、formation 1268、cache 1343、cache-safe 1212。不同轮使用新的密封对手种子，单轮差异不能归因于某一改动；启动调试的void不计分。
-
-验证：20项规则/搜索/缓存/预算回归；4000随机棋盘与旧版生成器的走法顺序和后继局面对照，评估独立计算对照；编译、标准库与字节审计通过。性能重构前后24个真实位置选招/节点数一致；GC改动另经30个连续位置一致性验证。
-
-限制：无开局背谱、无残局库，有限搜索可能漏算。400-ply终局由env裁定。换慢机器须重新验证时钟。本地process/file-IPC及Node22与服务器Node26有差异，结果hash不声称与正式服务器相同。
+`/data/home/makefun/checkers-local-tools/run-grade.sh --instances 7 --save /tmp/checkers-repeat --json`
+External IPC; entry uses HTTP. Kit unchanged; Node22 hashes differ from server.
